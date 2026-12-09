@@ -4,6 +4,11 @@ A single-screen Android app that streams live prices for 8 instruments and flash
 green or red as its price moves. Built with Kotlin, Jetpack Compose (Material 3), Coroutines
 and Flow.
 
+<p>
+  <img src="docs/watchlist-light.png" alt="Watchlist in light theme, BTC row flashing red and BNB row flashing green" width="260">
+  <img src="docs/watchlist-dark.png" alt="Watchlist in dark theme" width="260">
+</p>
+
 The feed is Binance's public WebSocket (`aggTrade` for BTC, ETH, SOL, BNB, XRP, ADA, DOGE and
 AVAX against USDT). It needs no API key and trades around the clock.
 
@@ -81,21 +86,29 @@ Choices worth explaining:
    or red and fades to transparent. Its value is read inside `drawBehind`, so every animation
    frame is a redraw of one row's background, with no recomposition and no layout.
 4. **State is read where it is used.** `WatchlistContent` takes the state as a lambda and
-   reads it inside the top bar's action slot and the list slot. A price update re-runs those
-   two slots and leaves the `Scaffold` and the title alone.
-5. **No layout jitter.** Prices use tabular digits, so a changing digit does not change the
-   text width.
+   never reads it during its own composition. The connection status goes through
+   `derivedStateOf`, so the header observes the status and not the prices. The rows are read
+   inside `LazyColumn`'s content block, which `LazyColumn` observes by itself. A price update
+   reaches the changed rows without recomposing the screen, the header or the list wrapper.
+5. **Less to compose and draw.** Row dividers and direction triangles are drawn, not
+   composed as extra nodes, and text styles are built once. Prices use tabular digits, so a
+   changing digit does not change the text width.
 
 ### Verifying it
 
-**Layout Inspector.** Run the app on a device, open Layout Inspector in Android Studio and
-turn on *Show Recomposition Counts*. What to look for:
+**Measured counts.** With a temporary `SideEffect` log in each composable, 30 seconds on a
+phone gave:
 
-- a `PriceRow`'s recomposition count rises only when that symbol's price changes; the other
-  rows gain skips instead;
-- no counts move while a flash is fading;
-- the `TopAppBar` title stays at zero, and `ConnectionBadge` recomposes only when the
-  connection status changes.
+| Composable | Recompositions | Why |
+|---|---|---|
+| `PriceRow`, all 8 rows together | 157 | 157 price changes, and each row's count equalled its own number of price changes (BTC 48, BNB 33, ETH 26, SOL 23, XRP 13, DOGE 6, AVAX 6, ADA 2) |
+| `DirectionArrow` | 86 | only when a row's direction flipped |
+| `WatchlistContent`, `Header`, `ConnectionBadge`, `ColumnLabels`, `PriceList` | 0 | 121 snapshots arrived, none of them reached these |
+
+**Layout Inspector.** To see the same thing live, run the app, open Layout Inspector in
+Android Studio and turn on *Show Recomposition Counts*. A `PriceRow`'s count rises only when
+that symbol's price changes, no counts move while a flash is fading, and the header stays at
+zero until the connection status changes.
 
 **Compiler report, no device needed.**
 
@@ -106,11 +119,15 @@ turn on *Show Recomposition Counts*. What to look for:
 writes `app/build/compose_reports/app-composables.txt`. Every composable in the app is listed
 as `restartable skippable`, and `app-classes.txt` lists `PriceRowUi` as stable.
 
-**Measured on a phone.** Release build on a 60 Hz Android 16 device, 30 seconds of live
-updates, read with `adb shell dumpsys gfxinfo com.prabhat.stockup`: 1,411 frames, median
-11 ms, 95th percentile 17 ms, 99th percentile 24 ms. 32 frames (2.3%) missed the 16.6 ms
-deadline and the slowest took 32 ms. The debug build is slower (5.3% late frames), as debug
-Compose builds are.
+**Frame timing.** Release build on an Android 16 phone, 30 seconds of live updates, read
+with `adb shell dumpsys gfxinfo com.prabhat.stockup`:
+
+| Install state | Frames | Late frames | Median | 95th | 99th |
+|---|---|---|---|---|---|
+| Compiled with the bundled baseline profiles, as after a store install | 1,308 | 2 (0.15%) | 6 ms | 9 ms | 12 ms |
+| Fresh `adb install`, code still being JIT-compiled | 1,119 | 39 (3.5%) | 11 ms | 17 ms | 26 ms |
+
+Debug builds are slower again and are not a fair measure of Compose performance.
 
 ## Tests
 
@@ -143,6 +160,8 @@ Compose builds are.
   mutable state. With hundreds of symbols a persistent map would be the better choice.
 - **Reconnection is simple.** Backoff has no jitter and does not listen for connectivity
   changes. After a reconnect a price stays stale until that symbol's next trade.
+- **Fixed palette, system font.** Dynamic colour is off so that green and red are the only
+  colours on screen and keep their meaning. No font is bundled.
 - **Versions.** Libraries are current stable releases, except the Compose BOM (2026.09.00):
   newer ones require compile SDK 37.1. `targetSdk` is 35 and `compileSdk` is 37.
 
