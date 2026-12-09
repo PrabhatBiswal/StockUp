@@ -1,16 +1,17 @@
 # StockUp: live watchlist
 
-A single-screen Android app that streams live prices for 8 instruments and flashes each row
-green or red as its price moves. Built with Kotlin, Jetpack Compose (Material 3), Coroutines
-and Flow.
+A single-screen Android app that streams live prices for 8 instruments, shows each one's
+24-hour change, and flashes a row green or red as its price moves. Built with Kotlin, Jetpack
+Compose (Material 3), Coroutines and Flow.
 
 <p>
-  <img src="docs/watchlist-light.png" alt="Watchlist in light theme, BTC row flashing red and BNB row flashing green" width="260">
-  <img src="docs/watchlist-dark.png" alt="Watchlist in dark theme" width="260">
+  <img src="docs/watchlist-live.png" alt="Watchlist with live prices and 24h change pills, the XRP and ADA rows flashing red" width="260">
+  <img src="docs/watchlist-reconnecting.png" alt="Watchlist while reconnecting, with prices and pills greyed out" width="260">
 </p>
 
-The feed is Binance's public WebSocket (`aggTrade` for BTC, ETH, SOL, BNB, XRP, ADA, DOGE and
-AVAX against USDT). It needs no API key and trades around the clock.
+The feed is Binance's public WebSocket for BTC, ETH, SOL, BNB, XRP, ADA, DOGE and AVAX against
+USDT: `aggTrade` for the live price and `miniTicker` for the 24-hour open. It needs no API key
+and trades around the clock.
 
 ## Run it
 
@@ -44,7 +45,7 @@ Android imports; `data` and `ui` both depend on it and not on each other.
  BinanceTickSource            data     one OkHttp socket wrapped in callbackFlow
         │  Flow<FeedEvent>
         ▼
- StreamingPriceRepository     data     fold trades into Map<symbol, price>
+ StreamingPriceRepository     data     fold events into price and 24h-open maps
         │                              publish at most one snapshot per 150 ms
         │                              reconnect with exponential backoff
         │  Flow<MarketSnapshot>        (runs on Dispatchers.Default)
@@ -53,6 +54,7 @@ Android imports; `data` and `ui` both depend on it and not on each other.
         │
         ▼
  WatchlistViewModel           ui       compare with previous price → UP / DOWN
+        │                              price against 24h open → change in percent
         │                              stateIn(WhileSubscribed(5 s))
         │  StateFlow<WatchlistUiState>
         ▼
@@ -68,8 +70,12 @@ Choices worth explaining:
 - **`TickSource` is one connection and nothing else.** Its flow ends when the socket drops.
   Reconnection and backoff (1 s doubling to 30 s) live in the repository, where a fake source
   and virtual time can test them.
-- **Direction is state, computed in the ViewModel.** Composables receive a formatted price and
-  an `UP`/`DOWN`/`UNCHANGED` enum. They do no comparing or formatting.
+- **Direction and 24h change are state, computed in the ViewModel.** Composables receive a
+  formatted price, an `UP`/`DOWN`/`UNCHANGED` enum and a formatted percentage. They do no
+  comparing or formatting.
+- **The 24h change follows the live price.** Binance's ticker only updates about once a
+  second, so the app takes just the 24h open from it and compares that with the latest trade.
+  The percentage and the price next to it therefore never disagree.
 - **The socket follows the screen.** `collectAsStateWithLifecycle` stops collecting when the
   app goes to the background, and `WhileSubscribed(5_000)` closes the socket 5 seconds later.
   A rotation is shorter than that, so it does not reconnect.
@@ -80,19 +86,23 @@ Choices worth explaining:
 
 1. **Fewer updates.** At most about 7 state emissions per second, whatever the trade rate.
 2. **Unchanged rows are skipped.** `PriceRowUi` is an immutable data class of stable types. The
-   ViewModel reuses the same instance for any row whose price did not move, and the list is
+   ViewModel reuses the same instance for any row that would look the same, and the list is
    keyed by symbol, so a BTC tick recomposes the BTC row only.
-3. **The flash does not recompose.** Each row owns an `Animatable<Color>` that snaps to green
-   or red and fades to transparent. Its value is read inside `drawBehind`, so every animation
-   frame is a redraw of one row's background, with no recomposition and no layout.
+3. **The flash does not recompose.** Each row owns an `Animatable<Float>` that snaps to 1 on a
+   tick and fades to 0. It is read in two places, both in the draw phase: `drawBehind` for the
+   row tint, and the price text's `ColorProducer` for its colour. Every animation frame is a
+   redraw of one row, with no recomposition and no layout.
 4. **State is read where it is used.** `WatchlistContent` takes the state as a lambda and
    never reads it during its own composition. The connection status goes through
    `derivedStateOf`, so the header observes the status and not the prices. The rows are read
    inside `LazyColumn`'s content block, which `LazyColumn` observes by itself. A price update
    reaches the changed rows without recomposing the screen, the header or the list wrapper.
-5. **Less to compose and draw.** Row dividers and direction triangles are drawn, not
-   composed as extra nodes, and text styles are built once. Prices use tabular digits, so a
-   changing digit does not change the text width.
+5. **A row is split by how often its parts change.** The monogram and names (`PairCell`) take
+   two strings that never change, so they are skipped on every tick. The 24h pill
+   (`ChangePill`) is skipped unless its text changed. Only the price text is redone each time.
+6. **Less to compose and draw.** Row dividers are drawn, not composed as extra nodes, and text
+   styles are built once. Numbers use tabular digits, so a changing digit does not change the
+   text width.
 
 ### Verifying it
 
@@ -101,14 +111,16 @@ phone gave:
 
 | Composable | Recompositions | Why |
 |---|---|---|
-| `PriceRow`, all 8 rows together | 157 | 157 price changes, and each row's count equalled its own number of price changes (BTC 48, BNB 33, ETH 26, SOL 23, XRP 13, DOGE 6, AVAX 6, ADA 2) |
-| `DirectionArrow` | 86 | only when a row's direction flipped |
-| `WatchlistContent`, `Header`, `ConnectionBadge`, `ColumnLabels`, `PriceList` | 0 | 121 snapshots arrived, none of them reached these |
+| `PriceRow`, all 8 rows together | 140 | 140 row changes: 113 price changes, plus 27 where only the 24h percentage moved |
+| `ChangePill` | 75 | the displayed percentage changed 75 times |
+| `PairCell` | 0 | its inputs never change |
+| `WatchlistContent`, `Header`, `ConnectionBadge`, `ColumnLabels`, `PriceList` | 0 | 151 snapshots arrived, none of them reached these |
 
 **Layout Inspector.** To see the same thing live, run the app, open Layout Inspector in
 Android Studio and turn on *Show Recomposition Counts*. A `PriceRow`'s count rises only when
-that symbol's price changes, no counts move while a flash is fading, and the header stays at
-zero until the connection status changes.
+that symbol's price or percentage changes, `PairCell` shows skips instead of recompositions,
+no counts move while a flash is fading, and the header stays at zero until the connection
+status changes.
 
 **Compiler report, no device needed.**
 
@@ -120,18 +132,19 @@ writes `app/build/compose_reports/app-composables.txt`. Every composable in the 
 as `restartable skippable`, and `app-classes.txt` lists `PriceRowUi` as stable.
 
 **Frame timing.** Release build on an Android 16 phone, 30 seconds of live updates, read
-with `adb shell dumpsys gfxinfo com.prabhat.stockup`:
+with `adb shell dumpsys gfxinfo com.prabhat.stockup`. The display was running at 60 Hz, so
+the budget is 16.7 ms a frame:
 
 | Install state | Frames | Late frames | Median | 95th | 99th |
 |---|---|---|---|---|---|
-| Compiled with the bundled baseline profiles, as after a store install | 1,308 | 2 (0.15%) | 6 ms | 9 ms | 12 ms |
-| Fresh `adb install`, code still being JIT-compiled | 1,119 | 39 (3.5%) | 11 ms | 17 ms | 26 ms |
+| Compiled with the bundled baseline profiles, as after a store install | 1,697 | 7 (0.41%) | 12 ms | 16 ms | 21 ms |
+| Fresh `adb install`, code still being JIT-compiled | 1,647 | 12 (0.73%) | 13 ms | 25 ms | 29 ms |
 
 Debug builds are slower again and are not a fair measure of Compose performance.
 
 ## Tests
 
-`./gradlew test` runs 9 JVM tests. They drive the real repository and ViewModel with a
+`./gradlew test` runs 11 JVM tests. They drive the real repository and ViewModel with a
 `FakeTickSource` on virtual time:
 
 - a burst of 100 trades becomes one snapshot holding the latest price per symbol;
@@ -140,7 +153,9 @@ Debug builds are slower again and are not a fair measure of Compose performance.
 - backoff doubles while the feed keeps failing;
 - direction is derived from consecutive throttled prices, and a row whose price did not
   move keeps its instance;
-- a captured Binance frame parses, and frames that are not trades are ignored.
+- the 24h change is the live price against the 24h open, does not count as a price move, and
+  leaves the row alone when the shift is too small to show;
+- captured Binance trade and mini-ticker frames parse, and other frames are ignored.
 
 ## Trade-offs
 
@@ -160,13 +175,19 @@ Debug builds are slower again and are not a fair measure of Compose performance.
   mutable state. With hundreds of symbols a persistent map would be the better choice.
 - **Reconnection is simple.** Backoff has no jitter and does not listen for connectivity
   changes. After a reconnect a price stays stale until that symbol's next trade.
-- **Fixed palette, system font.** Dynamic colour is off so that green and red are the only
-  colours on screen and keep their meaning. No font is bundled.
+- **One dark palette, system font.** The app is dark whatever the system theme is, the way
+  exchange apps usually ship, and dynamic colour is off so that green and red keep their
+  meaning. No font is bundled.
+- **The tick flash is colour only.** The 24h pill carries its direction in its sign as well
+  as its colour, but the flash itself is just green or red, as the brief asks.
+- **The 24h pill starts empty.** It shows a dash until that symbol's first mini-ticker frame
+  arrives. Binance only sends one when the ticker changed, so a quiet pair can wait several
+  seconds.
 - **Versions.** Libraries are current stable releases, except the Compose BOM (2026.09.00):
   newer ones require compile SDK 37.1. `targetSdk` is 35 and `compileSdk` is 37.
 
 ## Deliberately left out
 
 Adding and removing symbols, search, sparklines, persistence, a REST snapshot for prices
-before the first trade, multiple screens and theming options. None is needed to show the
+before the first trade, multiple screens and a light theme. None is needed to show the
 streaming and rendering work, and each would add code that distracts from it.
