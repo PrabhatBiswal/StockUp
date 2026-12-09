@@ -1,13 +1,14 @@
 package com.prabhat.stockup.ui.watchlist
 
-import android.content.res.Configuration
-import androidx.compose.animation.Animatable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,15 +33,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,37 +52,38 @@ import com.prabhat.stockup.ui.theme.StockUpTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 
-private const val FLASH_ALPHA = 0.22f
+private const val FLASH_ALPHA = 0.16f
 private const val FLASH_FADE_MILLIS = 600
 
-private val ScreenPadding = 20.dp
-private val RowHeight = 64.dp
+private val ScreenPadding = 16.dp
+private val ColumnGap = 12.dp
+private val RowHeight = 68.dp
+private val PillWidth = 74.dp
+private val PillShape = RoundedCornerShape(6.dp)
 
 // Built once, not on every recomposition.
 private val TitleStyle = TextStyle(
-    fontSize = 30.sp,
-    lineHeight = 36.sp,
+    fontSize = 26.sp,
+    lineHeight = 32.sp,
     fontWeight = FontWeight.Bold,
-    letterSpacing = (-0.5).sp,
+    letterSpacing = (-0.3).sp,
 )
-private val SubtitleStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
 private val StatusStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
-private val ColumnLabelStyle = TextStyle(
-    fontSize = 11.sp,
-    fontWeight = FontWeight.SemiBold,
-    letterSpacing = 0.9.sp,
-)
-private val TickerStyle = TextStyle(
-    fontSize = 16.sp,
-    fontWeight = FontWeight.SemiBold,
-    letterSpacing = 0.2.sp,
-)
-private val NameStyle = TextStyle(fontSize = 13.sp)
+private val ColumnLabelStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)
+private val MonogramStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+private val TickerStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+private val QuoteStyle = TextStyle(fontSize = 12.sp)
+private val NameStyle = TextStyle(fontSize = 12.sp)
 
-// Tabular digits keep a price the same width while its digits change.
+// Tabular digits keep a number the same width while its digits change.
 private val PriceStyle = TextStyle(
-    fontSize = 17.sp,
+    fontSize = 16.sp,
     fontWeight = FontWeight.Medium,
+    fontFeatureSettings = "tnum",
+)
+private val ChangeStyle = TextStyle(
+    fontSize = 13.sp,
+    fontWeight = FontWeight.SemiBold,
     fontFeatureSettings = "tnum",
 )
 
@@ -119,23 +123,20 @@ private fun Header(status: ConnectionStatus) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = ScreenPadding, end = ScreenPadding, top = 12.dp, bottom = 18.dp),
+            .padding(start = ScreenPadding, end = ScreenPadding, top = 10.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.watchlist_title), style = TitleStyle)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.watchlist_subtitle),
-                style = SubtitleStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ConnectionBadge(status, modifier = Modifier.height(36.dp))
+        Text(
+            text = stringResource(R.string.watchlist_title),
+            style = TitleStyle,
+            modifier = Modifier.weight(1f),
+        )
+        ConnectionBadge(status)
     }
 }
 
 @Composable
-private fun ConnectionBadge(status: ConnectionStatus, modifier: Modifier = Modifier) {
+private fun ConnectionBadge(status: ConnectionStatus) {
     val (label, color) = when (status) {
         ConnectionStatus.LIVE -> R.string.status_live to MaterialTheme.colorScheme.primary
         ConnectionStatus.CONNECTING ->
@@ -143,7 +144,7 @@ private fun ConnectionBadge(status: ConnectionStatus, modifier: Modifier = Modif
         ConnectionStatus.RECONNECTING ->
             R.string.status_reconnecting to MaterialTheme.colorScheme.tertiary
     }
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.width(6.dp))
         Text(text = stringResource(label), style = StatusStyle)
@@ -156,21 +157,29 @@ private fun ColumnLabels() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(30.dp)
             .bottomHairline(MaterialTheme.colorScheme.outlineVariant)
             .padding(horizontal = ScreenPadding),
+        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.column_pair).uppercase(),
+            text = stringResource(R.string.column_pair),
             style = ColumnLabelStyle,
             color = labelColor,
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = stringResource(R.string.column_last_price).uppercase(),
+            text = stringResource(R.string.column_last_price),
             style = ColumnLabelStyle,
             color = labelColor,
+        )
+        Text(
+            text = stringResource(R.string.column_change),
+            style = ColumnLabelStyle,
+            color = labelColor,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(PillWidth),
         )
     }
 }
@@ -187,25 +196,33 @@ private fun PriceList(rows: () -> List<PriceRowUi>, stale: Boolean) {
     }
 }
 
-/** [stale] greys the price and hides the arrow while the feed is not live. */
+/**
+ * [stale] greys the price and the 24h pill while the feed is not live.
+ *
+ * A tick recomposes this function, the price text and, when its text changed, the pill.
+ * [PairCell] takes two strings that never change, so it is skipped every time.
+ */
 @Composable
 private fun PriceRow(row: PriceRowUi, stale: Boolean) {
-    val upColor = MaterialTheme.colorScheme.primary
-    val downColor = MaterialTheme.colorScheme.error
-    val flash = remember { Animatable(Color.Transparent) }
+    val colors = MaterialTheme.colorScheme
+    val tickColor = when (row.direction) {
+        PriceDirection.UP -> colors.primary
+        PriceDirection.DOWN -> colors.error
+        PriceDirection.UNCHANGED -> Color.Transparent
+    }
+    val restColor = if (stale) colors.onSurfaceVariant else colors.onSurface
+    val flash = remember { Animatable(0f) } // 1 right after a tick, fading to 0
     val latestRow by rememberUpdatedState(row)
 
     LaunchedEffect(flash) {
-        snapshotFlow { latestRow }
+        // Watches the price alone: the 24h change can move while the price stands still,
+        // and that must not flash.
+        snapshotFlow { latestRow.price }
             .drop(1) // the value a row enters composition with is not a price change
-            .collectLatest { changed -> // a newer price restarts the flash
-                val color = when (changed.direction) {
-                    PriceDirection.UP -> upColor
-                    PriceDirection.DOWN -> downColor
-                    PriceDirection.UNCHANGED -> return@collectLatest
-                }
-                flash.snapTo(color.copy(alpha = FLASH_ALPHA))
-                flash.animateTo(color.copy(alpha = 0f), tween(FLASH_FADE_MILLIS))
+            .collectLatest { // a newer price restarts the flash
+                if (latestRow.direction == PriceDirection.UNCHANGED) return@collectLatest
+                flash.snapTo(1f)
+                flash.animateTo(0f, tween(FLASH_FADE_MILLIS))
             }
     }
 
@@ -213,62 +230,85 @@ private fun PriceRow(row: PriceRowUi, stale: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .height(RowHeight)
-            // flash.value is read in the draw phase, so each animation frame only redraws
-            // this row's background. Nothing is recomposed or measured again.
-            .drawBehind { drawRect(flash.value) }
-            .bottomHairline(MaterialTheme.colorScheme.outlineVariant)
+            // flash.value is read in the draw phase here and in the price colour below, so
+            // each animation frame only redraws. Nothing is recomposed or measured again.
+            .drawBehind { drawRect(tickColor, alpha = flash.value * FLASH_ALPHA) }
+            .bottomHairline(colors.outlineVariant)
             .padding(horizontal = ScreenPadding),
+        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = row.ticker, style = TickerStyle)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = row.name,
-                style = NameStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!stale) DirectionArrow(row.direction, upColor, downColor)
-        Spacer(Modifier.width(8.dp))
-        Text(
+        PairCell(ticker = row.ticker, name = row.name, modifier = Modifier.weight(1f))
+        BasicText(
             text = row.priceText,
             style = PriceStyle,
-            color = if (stale) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
+            // The price takes the tick colour and fades back with the row tint.
+            color = {
+                val progress = flash.value
+                if (progress == 0f) restColor else lerp(restColor, tickColor, progress)
             },
         )
+        ChangePill(text = row.changeText, up = row.changePercent?.let { it >= 0 }, stale = stale)
     }
 }
 
-/** A triangle, so direction is carried by shape as well as by colour. */
 @Composable
-private fun DirectionArrow(direction: PriceDirection, upColor: Color, downColor: Color) {
-    if (direction == PriceDirection.UNCHANGED) return
-    val up = direction == PriceDirection.UP
-    val description = stringResource(if (up) R.string.price_up else R.string.price_down)
-    Spacer(
-        Modifier
-            .size(width = 10.dp, height = 8.dp)
-            .semantics { contentDescription = description }
-            .drawWithCache {
-                val triangle = Path().apply {
-                    if (up) {
-                        moveTo(size.width / 2, 0f)
-                        lineTo(size.width, size.height)
-                        lineTo(0f, size.height)
-                    } else {
-                        moveTo(0f, 0f)
-                        lineTo(size.width, 0f)
-                        lineTo(size.width / 2, size.height)
-                    }
-                    close()
-                }
-                onDrawBehind { drawPath(triangle, if (up) upColor else downColor) }
-            },
-    )
+private fun PairCell(ticker: String, name: String, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                .clearAndSetSemantics {}, // decoration: the ticker is read out next to it
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = ticker.take(1), style = MonogramStyle, color = muted)
+        }
+        Column {
+            Row {
+                Text(text = ticker, style = TickerStyle, modifier = Modifier.alignByBaseline())
+                Text(
+                    text = stringResource(R.string.quote_suffix),
+                    style = QuoteStyle,
+                    color = muted,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = name,
+                style = NameStyle,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The sign in [text] carries the direction as well as the colour. [up] is null before data. */
+@Composable
+private fun ChangePill(text: String, up: Boolean?, stale: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val (background, content) = when {
+        stale || up == null -> colors.surfaceVariant to colors.onSurfaceVariant
+        up -> colors.primaryContainer to colors.onPrimaryContainer
+        else -> colors.errorContainer to colors.onErrorContainer
+    }
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = PillWidth, minHeight = 30.dp)
+            .background(background, PillShape)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = ChangeStyle, color = content)
+    }
 }
 
 /** A 1 dp line drawn along the bottom edge, instead of a divider composable per row. */
@@ -281,21 +321,24 @@ private fun Modifier.bottomHairline(color: Color): Modifier = drawBehind {
 private val previewState = WatchlistUiState(
     status = ConnectionStatus.LIVE,
     rows = listOf(
-        PriceRowUi("BTCUSDT", "BTC", "Bitcoin", 48_601.52, "48,601.52", PriceDirection.UP),
-        PriceRowUi("ETHUSDT", "ETH", "Ethereum", 1_450.28, "1,450.28", PriceDirection.DOWN),
-        PriceRowUi("ADAUSDT", "ADA", "Cardano", 0.1289, "0.12890"),
+        PriceRowUi(
+            "BTCUSDT", "BTC", "Bitcoin", 48_682.04, "48,682.04", PriceDirection.UP, 1.69, "+1.69%",
+        ),
+        PriceRowUi(
+            "ETHUSDT", "ETH", "Ethereum", 1_447.73, "1,447.73", PriceDirection.DOWN, -1.05, "−1.05%",
+        ),
+        PriceRowUi("ADAUSDT", "ADA", "Cardano", 0.1288, "0.12880"),
         PriceRowUi("AVAXUSDT", "AVAX", "Avalanche"),
     ),
 )
 
-@Preview(name = "Live, light", showBackground = true)
-@Preview(name = "Live, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Live")
 @Composable
 private fun WatchlistLivePreview() {
     StockUpTheme { WatchlistContent(state = { previewState }) }
 }
 
-@Preview(name = "Reconnecting", showBackground = true)
+@Preview(name = "Reconnecting")
 @Composable
 private fun WatchlistReconnectingPreview() {
     val state = previewState.copy(status = ConnectionStatus.RECONNECTING)

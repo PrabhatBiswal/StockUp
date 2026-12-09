@@ -1,12 +1,11 @@
 <resources>
     <string name="app_name">StockUp</string>
     <string name="watchlist_title">Watchlist</string>
-    <string name="watchlist_subtitle">Binance spot · USDT pairs</string>
     <string name="column_pair">Pair</string>
     <string name="column_last_price">Last price</string>
+    <string name="column_change">24h change</string>
+    <string name="quote_suffix">/USDT</string>
     <string name="status_connecting">Connecting</string>
     <string name="status_live">Live</string>
     <string name="status_reconnecting">Reconnecting</string>
-    <string name="price_up">Price up</string>
-    <string name="price_down">Price down</string>
 </resources>

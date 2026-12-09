@@ -86,6 +86,32 @@ class WatchlistViewModelTest {
         assertEquals(PriceDirection.UP, row("ETHUSDT").direction)
     }
 
+    @Test
+    fun `24h change is the live price against the 24h open`() = runTest {
+        val viewModel = startViewModel()
+        fun btc() = viewModel.uiState.value.rows.first { it.symbol == "BTCUSDT" }
+
+        source.send(FeedEvent.Trade("BTCUSDT", 101.69))
+        advanceTimeBy(oneWindow)
+        assertEquals("—", btc().changeText) // no baseline yet
+
+        source.send(FeedEvent.DayOpen("BTCUSDT", 100.0))
+        advanceTimeBy(oneWindow)
+        assertEquals("+1.69%", btc().changeText)
+        assertEquals(PriceDirection.UNCHANGED, btc().direction) // the price itself did not move
+
+        source.send(FeedEvent.Trade("BTCUSDT", 99.61))
+        advanceTimeBy(oneWindow)
+        assertEquals("−0.39%", btc().changeText)
+        assertEquals(PriceDirection.DOWN, btc().direction)
+
+        // A shift in the baseline too small to show leaves the row untouched.
+        val before = btc()
+        source.send(FeedEvent.DayOpen("BTCUSDT", 100.0001))
+        advanceTimeBy(oneWindow)
+        assertSame(before, btc())
+    }
+
     private fun TestScope.startViewModel(): WatchlistViewModel {
         val repository = StreamingPriceRepository(
             source = source,
