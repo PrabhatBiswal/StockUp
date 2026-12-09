@@ -30,10 +30,17 @@ class StreamingPriceRepositoryTest {
         source.send(FeedEvent.Connected)
         repeat(100) { source.send(FeedEvent.Trade("BTCUSDT", 100.0 + it)) }
         source.send(FeedEvent.Trade("ETHUSDT", 50.0))
+        source.send(FeedEvent.DayOpen("BTCUSDT", 190.0))
         advanceTimeBy(151.milliseconds)
 
         assertEquals(
-            listOf(MarketSnapshot(LIVE, mapOf("BTCUSDT" to 199.0, "ETHUSDT" to 50.0))),
+            listOf(
+                MarketSnapshot(
+                    status = LIVE,
+                    prices = mapOf("BTCUSDT" to 199.0, "ETHUSDT" to 50.0),
+                    dayOpens = mapOf("BTCUSDT" to 190.0),
+                ),
+            ),
             snapshots,
         )
     }

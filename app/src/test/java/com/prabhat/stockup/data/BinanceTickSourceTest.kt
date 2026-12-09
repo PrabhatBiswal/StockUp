@@ -13,13 +13,24 @@ class BinanceTickSourceTest {
             """"s":"SOLUSDT","a":689625658,"p":"60.39000000","q":"1.49500000","f":2117858399,""" +
             """"l":2117858399,"T":1796810944555,"m":false,"M":true}}"""
 
-        assertEquals(FeedEvent.Trade("SOLUSDT", 60.39), parseTrade(frame))
+        assertEquals(FeedEvent.Trade("SOLUSDT", 60.39), parseEvent(frame))
     }
 
     @Test
-    fun `ignores frames that are not trades`() {
-        assertNull(parseTrade("""{"result":null,"id":1}"""))
-        assertNull(parseTrade("""{"data":{"s":"SOLUSDT","p":"not-a-number"}}"""))
-        assertNull(parseTrade("not json"))
+    fun `parses the 24h open from a miniTicker frame`() {
+        // Captured from wss://stream.binance.com:9443/stream?streams=btcusdt@miniTicker
+        val frame = """{"stream":"btcusdt@miniTicker","data":{"e":"24hrMiniTicker","E":1796816428017,""" +
+            """"s":"BTCUSDT","c":"48687.11000000","o":"47881.24000000","h":"49242.00000000",""" +
+            """"l":"46191.05000000","v":"26312.74471000","q":"1250413954.76804960"}}"""
+
+        assertEquals(FeedEvent.DayOpen("BTCUSDT", 47881.24), parseEvent(frame))
+    }
+
+    @Test
+    fun `ignores frames it does not understand`() {
+        assertNull(parseEvent("""{"result":null,"id":1}"""))
+        assertNull(parseEvent("""{"data":{"e":"aggTrade","s":"SOLUSDT","p":"not-a-number"}}"""))
+        assertNull(parseEvent("""{"data":{"e":"kline","s":"SOLUSDT"}}"""))
+        assertNull(parseEvent("not json"))
     }
 }

@@ -46,6 +46,8 @@ class StreamingPriceRepository(
                         }
                         is FeedEvent.Trade ->
                             snapshot.copy(prices = snapshot.prices + (event.symbol to event.price))
+                        is FeedEvent.DayOpen ->
+                            snapshot.copy(dayOpens = snapshot.dayOpens + (event.symbol to event.price))
                     }
                     emit(snapshot)
                 }

@@ -15,11 +15,17 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.io.IOException
 
-/** Binance public combined stream of aggregated trades. Needs no API key. */
+/**
+ * Binance public combined stream. Needs no API key. Per symbol it carries aggregated trades
+ * (the live price) and the 24 hour mini ticker (about once a second, for the 24h change).
+ */
 class BinanceTickSource(private val client: OkHttpClient) : TickSource {
 
     override fun connect(symbols: List<String>): Flow<FeedEvent> = callbackFlow {
-        val streams = symbols.joinToString("/") { "${it.lowercase()}@aggTrade" }
+        val streams = symbols.joinToString("/") {
+            val symbol = it.lowercase()
+            "$symbol@aggTrade/$symbol@miniTicker"
+        }
         val request = Request.Builder().url("$BASE_URL?streams=$streams").build()
 
         val socket = client.newWebSocket(request, object : WebSocketListener() {
@@ -28,7 +34,7 @@ class BinanceTickSource(private val client: OkHttpClient) : TickSource {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                parseTrade(text)?.let { trySend(it) }
+                parseEvent(text)?.let { trySend(it) }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -55,20 +61,27 @@ class BinanceTickSource(private val client: OkHttpClient) : TickSource {
 }
 
 @Serializable
-private class StreamFrame(val data: AggTrade)
+private class StreamFrame(val data: Payload)
 
+/** Both stream types in one shape: a trade has a price, a mini ticker has an open. */
 @Serializable
-private class AggTrade(
+private class Payload(
+    @SerialName("e") val type: String,
     @SerialName("s") val symbol: String,
-    @SerialName("p") val price: String,
+    @SerialName("p") val price: String? = null,
+    @SerialName("o") val open: String? = null,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** Returns null for frames that are not trades, so one bad frame cannot kill the stream. */
-internal fun parseTrade(text: String): FeedEvent.Trade? = try {
-    val trade = json.decodeFromString<StreamFrame>(text).data
-    FeedEvent.Trade(trade.symbol, trade.price.toDouble())
+/** Returns null for frames it does not understand, so one bad frame cannot kill the stream. */
+internal fun parseEvent(text: String): FeedEvent? = try {
+    val data = json.decodeFromString<StreamFrame>(text).data
+    when (data.type) {
+        "aggTrade" -> data.price?.let { FeedEvent.Trade(data.symbol, it.toDouble()) }
+        "24hrMiniTicker" -> data.open?.let { FeedEvent.DayOpen(data.symbol, it.toDouble()) }
+        else -> null
+    }
 } catch (_: IllegalArgumentException) { // SerializationException and NumberFormatException
     null
 }
