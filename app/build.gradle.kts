@@ -40,7 +40,8 @@ android {
 }
 
 composeCompiler {
-    // ./gradlew assembleDebug -PcomposeReports writes per-composable skippability reports.
+    // ./gradlew :app:compileDebugKotlin -PcomposeReports --rerun-tasks
+    // writes per-composable skippability reports.
     if (providers.gradleProperty("composeReports").isPresent) {
         reportsDestination = layout.buildDirectory.dir("compose_reports")
     }
