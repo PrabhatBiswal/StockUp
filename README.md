@@ -167,9 +167,24 @@ Debug builds are slower again and are not a fair measure of Compose performance.
 
 ## Trade-offs
 
-- **Crypto pairs stand in for stocks.** Free stock feeds need an API key and go quiet outside
-  market hours. A reviewer can run this at any time with no setup, and the engineering problem
-  (a bursty feed driving a list) is the same.
+- **Crypto pairs instead of stocks.** The brief says stocks. The watchlist shows crypto pairs
+  on purpose.
+
+  Why not stocks:
+  - Free real-time stock feeds need an API key. A key cannot be committed to a public repo, so
+    a reviewer would have to sign up for one before the app showed anything.
+  - Stock markets are open for only a few hours a day. Outside those hours no trades arrive,
+    so the list would sit frozen, with no arrows and no flashes, for most of the day.
+  - The free streams carry trades only, so the 24h change would need a separate REST call per
+    symbol.
+
+  Why crypto:
+  - Binance's WebSocket is public: no key, no account, clone and run.
+  - It trades around the clock, so the animations are live whenever the app is opened.
+  - The 24h open arrives on the same socket.
+
+  The engineering problem (a bursty feed driving a list) is the same either way. The feed sits
+  behind `TickSource`, so a stock feed would be a new `TickSource` and a different symbol list.
 - **150 ms throttle.** Fast enough to feel live, slow enough that each flash is readable.
   Trades inside a window are dropped on purpose, so the direction shown is the net move
   across the window. `Flow.sample` is still marked `@FlowPreview`.
