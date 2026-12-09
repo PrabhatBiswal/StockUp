@@ -106,6 +106,12 @@ turn on *Show Recomposition Counts*. What to look for:
 writes `app/build/compose_reports/app-composables.txt`. Every composable in the app is listed
 as `restartable skippable`, and `app-classes.txt` lists `PriceRowUi` as stable.
 
+**Measured on a phone.** Release build on a 60 Hz Android 16 device, 30 seconds of live
+updates, read with `adb shell dumpsys gfxinfo com.prabhat.stockup`: 1,411 frames, median
+11 ms, 95th percentile 17 ms, 99th percentile 24 ms. 32 frames (2.3%) missed the 16.6 ms
+deadline and the slowest took 32 ms. The debug build is slower (5.3% late frames), as debug
+Compose builds are.
+
 ## Tests
 
 `./gradlew test` runs 9 JVM tests. They drive the real repository and ViewModel with a

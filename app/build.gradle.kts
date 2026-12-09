@@ -20,9 +20,10 @@ android {
 
     buildTypes {
         release {
+            // R8 over the whole app. Limiting it to a packageScope, as the project template
+            // does, made OkHttp crash at startup with an IllegalAccessError in kotlin.text.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
