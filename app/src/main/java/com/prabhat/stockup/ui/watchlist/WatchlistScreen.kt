@@ -1,5 +1,6 @@
 package com.prabhat.stockup.ui.watchlist
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -332,7 +333,8 @@ private val previewState = WatchlistUiState(
     ),
 )
 
-@Preview(name = "Live")
+@Preview(name = "Live, light")
+@Preview(name = "Live, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun WatchlistLivePreview() {
     StockUpTheme { WatchlistContent(state = { previewState }) }

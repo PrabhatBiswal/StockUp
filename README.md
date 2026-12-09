@@ -5,7 +5,8 @@ A single-screen Android app that streams live prices for 8 instruments, shows ea
 Compose (Material 3), Coroutines and Flow.
 
 <p>
-  <img src="docs/watchlist-live.png" alt="Watchlist with live prices and 24h change pills, the XRP and ADA rows flashing red" width="260">
+  <img src="docs/watchlist-light.png" alt="Watchlist in the light theme with 24h change pills, the BTC row flashing red and the ETH and SOL rows flashing green" width="260">
+  <img src="docs/watchlist-dark.png" alt="Watchlist in the dark theme, the XRP and ADA rows flashing red" width="260">
   <img src="docs/watchlist-reconnecting.png" alt="Watchlist while reconnecting, with prices and pills greyed out" width="260">
 </p>
 
@@ -175,9 +176,8 @@ Debug builds are slower again and are not a fair measure of Compose performance.
   mutable state. With hundreds of symbols a persistent map would be the better choice.
 - **Reconnection is simple.** Backoff has no jitter and does not listen for connectivity
   changes. After a reconnect a price stays stale until that symbol's next trade.
-- **One dark palette, system font.** The app is dark whatever the system theme is, the way
-  exchange apps usually ship, and dynamic colour is off so that green and red keep their
-  meaning. No font is bundled.
+- **Fixed palettes, system font.** Light and dark follow the system setting. Dynamic colour is
+  off so that green and red keep their meaning. No font is bundled.
 - **The tick flash is colour only.** The 24h pill carries its direction in its sign as well
   as its colour, but the flash itself is just green or red, as the brief asks.
 - **The 24h pill starts empty.** It shows a dash until that symbol's first mini-ticker frame
@@ -189,5 +189,5 @@ Debug builds are slower again and are not a fair measure of Compose performance.
 ## Deliberately left out
 
 Adding and removing symbols, search, sparklines, persistence, a REST snapshot for prices
-before the first trade, multiple screens and a light theme. None is needed to show the
+before the first trade, multiple screens and theming options. None is needed to show the
 streaming and rendering work, and each would add code that distracts from it.

@@ -1,19 +1,21 @@
 package com.prabhat.stockup.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// One fixed dark palette, the way exchange apps ship: no light variant and no wallpaper-based
-// dynamic colour. On a price screen green and red carry meaning, so nothing else is colourful.
+// Two fixed palettes instead of wallpaper-based dynamic colour: on a price screen green and
+// red carry meaning, so nothing else is allowed to be colourful.
 //
 // Material slots double as market colours:
 //   primary / error                   = last tick went up / down (flash and price text)
 //   primaryContainer / errorContainer = 24h change is up / down (the pill behind white text)
 //   tertiary                          = feed is not connected
 //   surfaceVariant                    = neutral chips: the monogram, a pill with no data
-private val MarketColors = darkColorScheme(
+private val DarkColors = darkColorScheme(
     primary = Color(0xFF3CCB8E),
     error = Color(0xFFFF6B7A),
     primaryContainer = Color(0xFF157F54),
@@ -30,7 +32,33 @@ private val MarketColors = darkColorScheme(
     outlineVariant = Color(0xFF1C222A),
 )
 
+// The pills keep the same fills in both themes. The tick colours are darker here so that a
+// price is still readable on white while it is tinted.
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF0B7A4B),
+    error = Color(0xFFC62B3A),
+    primaryContainer = Color(0xFF157F54),
+    onPrimaryContainer = Color.White,
+    errorContainer = Color(0xFFC7354A),
+    onErrorContainer = Color.White,
+    tertiary = Color(0xFFB45309),
+    background = Color.White,
+    surface = Color.White,
+    onBackground = Color(0xFF111827),
+    onSurface = Color(0xFF111827),
+    surfaceVariant = Color(0xFFEEF1F4),
+    onSurfaceVariant = Color(0xFF5F6B7A),
+    outlineVariant = Color(0xFFE6E9ED),
+)
+
 @Composable
-fun StockUpTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = MarketColors, typography = Typography, content = content)
+fun StockUpTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = Typography,
+        content = content,
+    )
 }
