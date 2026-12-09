@@ -39,6 +39,13 @@ android {
     }
 }
 
+composeCompiler {
+    // ./gradlew assembleDebug -PcomposeReports writes per-composable skippability reports.
+    if (providers.gradleProperty("composeReports").isPresent) {
+        reportsDestination = layout.buildDirectory.dir("compose_reports")
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
