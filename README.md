@@ -1,13 +1,13 @@
 # StockUp: live watchlist
 
 A single-screen Android app that streams live prices for 8 instruments, shows each one's
-24-hour change, and flashes a row green or red as its price moves. Built with Kotlin, Jetpack
-Compose (Material 3), Coroutines and Flow.
+24-hour change, and marks every price move with a green or red flash and an arrow that turns
+to the new direction. Built with Kotlin, Jetpack Compose (Material 3), Coroutines and Flow.
 
 <p>
-  <img src="docs/watchlist-light.png" alt="Watchlist in the light theme with 24h change pills, the BTC row flashing red and the ETH and SOL rows flashing green" width="260">
-  <img src="docs/watchlist-dark.png" alt="Watchlist in the dark theme, the XRP and ADA rows flashing red" width="260">
-  <img src="docs/watchlist-reconnecting.png" alt="Watchlist while reconnecting, with prices and pills greyed out" width="260">
+  <img src="docs/watchlist-light.png" alt="Watchlist in the light theme: an arrow beside each price, 24h change pills, and rows flashing green and red" width="260">
+  <img src="docs/watchlist-dark.png" alt="Watchlist in the dark theme, the BNB row flashing red and the XRP row flashing green" width="260">
+  <img src="docs/watchlist-reconnecting.png" alt="Watchlist while reconnecting, with prices and pills greyed out and the arrows hidden" width="260">
 </p>
 
 The feed is Binance's public WebSocket for BTC, ETH, SOL, BNB, XRP, ADA, DOGE and AVAX against
@@ -100,9 +100,13 @@ Choices worth explaining:
    reaches the changed rows without recomposing the screen, the header or the list wrapper.
 5. **A row is split by how often its parts change.** The monogram and names (`PairCell`) take
    two strings that never change, so they are skipped on every tick. The 24h pill
-   (`ChangePill`) is skipped unless its text changed. Only the price text is redone each time.
-6. **Less to compose and draw.** Row dividers are drawn, not composed as extra nodes, and text
-   styles are built once. Numbers use tabular digits, so a changing digit does not change the
+   (`ChangePill`) is skipped unless its text changed, and the arrow (`DirectionArrow`) unless
+   the direction flipped. Only the price text is redone each time.
+6. **The arrow animates like the flash.** On a flip it turns over and blends from one colour
+   to the other. Both values are read in its layer and draw blocks, so the animation redraws
+   one small node.
+7. **Less to compose and draw.** Row dividers and the arrow are drawn, not composed as extra
+   nodes, and text styles are built once. Numbers use tabular digits, so a changing digit does not change the
    text width.
 
 ### Verifying it
@@ -112,10 +116,11 @@ phone gave:
 
 | Composable | Recompositions | Why |
 |---|---|---|
-| `PriceRow`, all 8 rows together | 140 | 140 row changes: 113 price changes, plus 27 where only the 24h percentage moved |
-| `ChangePill` | 75 | the displayed percentage changed 75 times |
+| `PriceRow`, all 8 rows together | 213 | 213 row changes: 170 price changes, plus 43 where only the 24h percentage moved |
+| `ChangePill` | 137 | the displayed percentage changed 137 times |
+| `DirectionArrow` | 86 | the direction flipped 86 times |
 | `PairCell` | 0 | its inputs never change |
-| `WatchlistContent`, `Header`, `ConnectionBadge`, `ColumnLabels`, `PriceList` | 0 | 151 snapshots arrived, none of them reached these |
+| `WatchlistContent`, `Header`, `ConnectionBadge`, `ColumnLabels`, `PriceList` | 0 | 162 snapshots arrived, none of them reached these |
 
 **Layout Inspector.** To see the same thing live, run the app, open Layout Inspector in
 Android Studio and turn on *Show Recomposition Counts*. A `PriceRow`'s count rises only when
@@ -138,14 +143,14 @@ the budget is 16.7 ms a frame:
 
 | Install state | Frames | Late frames | Median | 95th | 99th |
 |---|---|---|---|---|---|
-| Compiled with the bundled baseline profiles, as after a store install | 1,697 | 7 (0.41%) | 12 ms | 16 ms | 21 ms |
-| Fresh `adb install`, code still being JIT-compiled | 1,647 | 12 (0.73%) | 13 ms | 25 ms | 29 ms |
+| Compiled with the bundled baseline profiles, as after a store install | 1,691 | 4 (0.24%) | 13 ms | 16 ms | 20 ms |
+| Fresh `adb install`, code still being JIT-compiled | 1,720 | 7 (0.41%) | 12 ms | 18 ms | 24 ms |
 
 Debug builds are slower again and are not a fair measure of Compose performance.
 
 ## Tests
 
-`./gradlew test` runs 11 JVM tests. They drive the real repository and ViewModel with a
+`./gradlew test` runs 12 JVM tests. They drive the real repository and ViewModel with a
 `FakeTickSource` on virtual time:
 
 - a burst of 100 trades becomes one snapshot holding the latest price per symbol;
@@ -156,7 +161,9 @@ Debug builds are slower again and are not a fair measure of Compose performance.
   move keeps its instance;
 - the 24h change is the live price against the 24h open, does not count as a price move, and
   leaves the row alone when the shift is too small to show;
-- captured Binance trade and mini-ticker frames parse, and other frames are ignored.
+- captured Binance trade and mini-ticker frames parse, and other frames are ignored;
+- prices that are not a positive finite number are dropped, including a 24h open of zero,
+  which would otherwise be divided by.
 
 ## Trade-offs
 
@@ -178,8 +185,9 @@ Debug builds are slower again and are not a fair measure of Compose performance.
   changes. After a reconnect a price stays stale until that symbol's next trade.
 - **Fixed palettes, system font.** Light and dark follow the system setting. Dynamic colour is
   off so that green and red keep their meaning. No font is bundled.
-- **The tick flash is colour only.** The 24h pill carries its direction in its sign as well
-  as its colour, but the flash itself is just green or red, as the brief asks.
+- **Table text stops growing at 1.3x.** Three columns on one line leave no room for the ticker
+  at 2x system text, so the table follows the system text size up to 1.3x. The title follows
+  it fully. A two-line row layout would lift the limit.
 - **The 24h pill starts empty.** It shows a dash until that symbol's first mini-ticker frame
   arrives. Binance only sends one when the ticker changed, so a quiet pair can wait several
   seconds.
