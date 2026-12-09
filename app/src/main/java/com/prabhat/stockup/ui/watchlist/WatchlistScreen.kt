@@ -1,7 +1,9 @@
 package com.prabhat.stockup.ui.watchlist
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,11 +39,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -106,7 +116,8 @@ fun WatchlistScreen(viewModel: WatchlistViewModel) {
 private fun WatchlistContent(state: () -> WatchlistUiState) {
     val status by remember(state) { derivedStateOf { state().status } }
 
-    Scaffold { innerPadding ->
+    // safeDrawing also keeps the list clear of a display cut-out in landscape.
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -198,10 +209,11 @@ private fun PriceList(rows: () -> List<PriceRowUi>, stale: Boolean) {
 }
 
 /**
- * [stale] greys the price and the 24h pill while the feed is not live.
+ * [stale] greys the price and the 24h pill and hides the arrow while the feed is not live.
  *
- * A tick recomposes this function, the price text and, when its text changed, the pill.
- * [PairCell] takes two strings that never change, so it is skipped every time.
+ * A tick recomposes this function and the price text. The pill is redone only when its text
+ * changed and the arrow only when the direction flipped. [PairCell] takes two strings that
+ * never change, so it is skipped every time.
  */
 @Composable
 private fun PriceRow(row: PriceRowUi, stale: Boolean) {
@@ -230,19 +242,22 @@ private fun PriceRow(row: PriceRowUi, stale: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(RowHeight)
+            .heightIn(min = RowHeight) // a minimum, so large system text is not clipped
+            .semantics(mergeDescendants = true) {} // a screen reader reads the row as one item
             // flash.value is read in the draw phase here and in the price colour below, so
             // each animation frame only redraws. Nothing is recomposed or measured again.
             .drawBehind { drawRect(tickColor, alpha = flash.value * FLASH_ALPHA) }
             .bottomHairline(colors.outlineVariant)
-            .padding(horizontal = ScreenPadding),
+            .padding(horizontal = ScreenPadding, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(ColumnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PairCell(ticker = row.ticker, name = row.name, modifier = Modifier.weight(1f))
+        DirectionArrow(if (stale) PriceDirection.UNCHANGED else row.direction)
         BasicText(
             text = row.priceText,
             style = PriceStyle,
+            maxLines = 1,
             // The price takes the tick colour and fades back with the row tint.
             color = {
                 val progress = flash.value
@@ -272,11 +287,18 @@ private fun PairCell(ticker: String, name: String, modifier: Modifier = Modifier
         }
         Column {
             Row {
-                Text(text = ticker, style = TickerStyle, modifier = Modifier.alignByBaseline())
+                Text(
+                    text = ticker,
+                    style = TickerStyle,
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline(),
+                )
                 Text(
                     text = stringResource(R.string.quote_suffix),
                     style = QuoteStyle,
                     color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.alignByBaseline(),
                 )
             }
@@ -290,6 +312,51 @@ private fun PairCell(ticker: String, name: String, modifier: Modifier = Modifier
             )
         }
     }
+}
+
+/**
+ * Which way the last tick went, by shape as well as colour. Unlike the flash it stays, so the
+ * direction can still be read after the tint has faded.
+ *
+ * A flip turns the triangle over and blends its colour. Both animated values are read in the
+ * layer and draw blocks, so the animation redraws this one node and recomposes nothing.
+ * The space is kept while there is no direction, so the price does not shift when one appears.
+ */
+@Composable
+private fun DirectionArrow(direction: PriceDirection) {
+    val up = direction == PriceDirection.UP
+    val description = when (direction) {
+        PriceDirection.UP -> stringResource(R.string.price_up)
+        PriceDirection.DOWN -> stringResource(R.string.price_down)
+        PriceDirection.UNCHANGED -> null
+    }
+    val rotation by animateFloatAsState(if (up) 0f else 180f, label = "arrowRotation")
+    val alpha by animateFloatAsState(if (description == null) 0f else 1f, label = "arrowAlpha")
+    val color by animateColorAsState(
+        if (up) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        label = "arrowColor",
+    )
+    Spacer(
+        Modifier
+            .size(width = 10.dp, height = 8.dp)
+            .then(
+                if (description == null) Modifier
+                else Modifier.semantics { contentDescription = description },
+            )
+            .graphicsLayer {
+                rotationZ = rotation
+                this.alpha = alpha
+            }
+            .drawWithCache {
+                val triangle = Path().apply {
+                    moveTo(size.width / 2, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                onDrawBehind { drawPath(triangle, color) }
+            },
+    )
 }
 
 /** The sign in [text] carries the direction as well as the colour. [up] is null before data. */

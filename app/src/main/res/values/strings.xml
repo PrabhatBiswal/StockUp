@@ -8,4 +8,6 @@
     <string name="status_connecting">Connecting</string>
     <string name="status_live">Live</string>
     <string name="status_reconnecting">Reconnecting</string>
+    <string name="price_up">Price up</string>
+    <string name="price_down">Price down</string>
 </resources>

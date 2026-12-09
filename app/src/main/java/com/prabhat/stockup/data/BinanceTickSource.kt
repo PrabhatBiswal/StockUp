@@ -78,10 +78,16 @@ private val json = Json { ignoreUnknownKeys = true }
 internal fun parseEvent(text: String): FeedEvent? = try {
     val data = json.decodeFromString<StreamFrame>(text).data
     when (data.type) {
-        "aggTrade" -> data.price?.let { FeedEvent.Trade(data.symbol, it.toDouble()) }
-        "24hrMiniTicker" -> data.open?.let { FeedEvent.DayOpen(data.symbol, it.toDouble()) }
+        "aggTrade" -> data.price?.toPrice()?.let { FeedEvent.Trade(data.symbol, it) }
+        "24hrMiniTicker" -> data.open?.toPrice()?.let { FeedEvent.DayOpen(data.symbol, it) }
         else -> null
     }
 } catch (_: IllegalArgumentException) { // SerializationException and NumberFormatException
     null
 }
+
+/**
+ * "NaN" and "Infinity" parse as doubles, and a pair with no trades in 24 hours reports an open
+ * of zero. None of those can be compared or divided by, so they are dropped here.
+ */
+private fun String.toPrice(): Double? = toDouble().takeIf { it.isFinite() && it > 0 }

@@ -31,6 +31,14 @@ class BinanceTickSourceTest {
         assertNull(parseEvent("""{"result":null,"id":1}"""))
         assertNull(parseEvent("""{"data":{"e":"aggTrade","s":"SOLUSDT","p":"not-a-number"}}"""))
         assertNull(parseEvent("""{"data":{"e":"kline","s":"SOLUSDT"}}"""))
+    }
+
+    @Test
+    fun `drops prices that cannot be compared or divided by`() {
+        assertNull(parseEvent("""{"data":{"e":"aggTrade","s":"SOLUSDT","p":"NaN"}}"""))
+        assertNull(parseEvent("""{"data":{"e":"aggTrade","s":"SOLUSDT","p":"-1.0"}}"""))
+        // An open of zero would make the 24h change a division by zero.
+        assertNull(parseEvent("""{"data":{"e":"24hrMiniTicker","s":"NEWUSDT","o":"0.00000000"}}"""))
         assertNull(parseEvent("not json"))
     }
 }
