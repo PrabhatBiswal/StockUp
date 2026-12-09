@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +69,10 @@ import kotlinx.coroutines.flow.drop
 
 private const val FLASH_ALPHA = 0.16f
 private const val FLASH_FADE_MILLIS = 600
+
+// Three columns on one line cannot grow without limit: at 2x text there is no room left for
+// the ticker. The table follows the system text size up to this; the title follows it fully.
+private const val MAX_TABLE_FONT_SCALE = 1.3f
 
 private val ScreenPadding = 16.dp
 private val ColumnGap = 12.dp
@@ -115,6 +123,10 @@ fun WatchlistScreen(viewModel: WatchlistViewModel) {
 @Composable
 private fun WatchlistContent(state: () -> WatchlistUiState) {
     val status by remember(state) { derivedStateOf { state().status } }
+    val density = LocalDensity.current
+    val tableDensity = remember(density) {
+        Density(density.density, density.fontScale.coerceAtMost(MAX_TABLE_FONT_SCALE))
+    }
 
     // safeDrawing also keeps the list clear of a display cut-out in landscape.
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
@@ -124,8 +136,10 @@ private fun WatchlistContent(state: () -> WatchlistUiState) {
                 .padding(innerPadding),
         ) {
             Header(status)
-            ColumnLabels()
-            PriceList(rows = { state().rows }, stale = status != ConnectionStatus.LIVE)
+            CompositionLocalProvider(LocalDensity provides tableDensity) {
+                ColumnLabels()
+                PriceList(rows = { state().rows }, stale = status != ConnectionStatus.LIVE)
+            }
         }
     }
 }
@@ -191,7 +205,8 @@ private fun ColumnLabels() {
             style = ColumnLabelStyle,
             color = labelColor,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(PillWidth),
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = PillWidth),
         )
     }
 }
