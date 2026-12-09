@@ -82,9 +82,9 @@ private val PillShape = RoundedCornerShape(6.dp)
 
 // Built once, not on every recomposition.
 private val TitleStyle = TextStyle(
-    fontSize = 26.sp,
-    lineHeight = 32.sp,
-    fontWeight = FontWeight.Bold,
+    fontSize = 24.sp,
+    lineHeight = 30.sp,
+    fontWeight = FontWeight.SemiBold,
     letterSpacing = (-0.3).sp,
 )
 private val StatusStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -102,7 +102,7 @@ private val PriceStyle = TextStyle(
 )
 private val ChangeStyle = TextStyle(
     fontSize = 13.sp,
-    fontWeight = FontWeight.SemiBold,
+    fontWeight = FontWeight.Medium,
     fontFeatureSettings = "tnum",
 )
 

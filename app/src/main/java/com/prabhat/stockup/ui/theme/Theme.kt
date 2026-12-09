@@ -12,16 +12,17 @@ import androidx.compose.ui.graphics.Color
 //
 // Material slots double as market colours:
 //   primary / error                   = last tick went up / down (flash and price text)
-//   primaryContainer / errorContainer = 24h change is up / down (the pill behind white text)
+//   primaryContainer / errorContainer = 24h change is up / down (a soft tint behind text in
+//                                       the matching colour, lighter than a solid block)
 //   tertiary                          = feed is not connected
 //   surfaceVariant                    = neutral chips: the monogram, a pill with no data
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF3CCB8E),
     error = Color(0xFFFF6B7A),
-    primaryContainer = Color(0xFF157F54),
-    onPrimaryContainer = Color.White,
-    errorContainer = Color(0xFFC7354A),
-    onErrorContainer = Color.White,
+    primaryContainer = Color(0xFF17312B),
+    onPrimaryContainer = Color(0xFF3CCB8E),
+    errorContainer = Color(0xFF362228),
+    onErrorContainer = Color(0xFFFF6B7A),
     tertiary = Color(0xFFF5A524),
     background = Color(0xFF101418),
     surface = Color(0xFF101418),
@@ -32,15 +33,15 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF1C222A),
 )
 
-// The pills keep the same fills in both themes. The tick colours are darker here so that a
-// price is still readable on white while it is tinted.
+// The tick colours are darker here so that a price is still readable on white while it is
+// tinted.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0B7A4B),
     error = Color(0xFFC62B3A),
-    primaryContainer = Color(0xFF157F54),
-    onPrimaryContainer = Color.White,
-    errorContainer = Color(0xFFC7354A),
-    onErrorContainer = Color.White,
+    primaryContainer = Color(0xFFE2EFE9),
+    onPrimaryContainer = Color(0xFF0B7A4B),
+    errorContainer = Color(0xFFF8E6E7),
+    onErrorContainer = Color(0xFFC62B3A),
     tertiary = Color(0xFFB45309),
     background = Color.White,
     surface = Color.White,

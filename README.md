@@ -5,8 +5,8 @@ A single-screen Android app that streams live prices for 8 instruments, shows ea
 to the new direction. Built with Kotlin, Jetpack Compose (Material 3), Coroutines and Flow.
 
 <p>
-  <img src="docs/watchlist-light.png" alt="Watchlist in the light theme: an arrow beside each price, 24h change pills, and rows flashing green and red" width="260">
-  <img src="docs/watchlist-dark.png" alt="Watchlist in the dark theme, the BNB row flashing red and the XRP row flashing green" width="260">
+  <img src="docs/watchlist-light.png" alt="Watchlist in the light theme: an arrow beside each price, soft 24h change pills, and the SOL and BNB rows flashing green" width="260">
+  <img src="docs/watchlist-dark.png" alt="Watchlist in the dark theme, the BTC and BNB rows flashing green" width="260">
   <img src="docs/watchlist-reconnecting.png" alt="Watchlist while reconnecting, with prices and pills greyed out and the arrows hidden" width="260">
 </p>
 
