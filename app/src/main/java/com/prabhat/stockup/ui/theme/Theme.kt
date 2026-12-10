@@ -7,15 +7,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Two fixed palettes instead of wallpaper-based dynamic colour: on a price screen green and
-// red carry meaning, so nothing else is allowed to be colourful.
+// Dynamic colour is off on purpose. Green and red mean something on a price screen, so they
+// can't come from the wallpaper.
 //
-// Material slots double as market colours:
-//   primary / error                   = last tick went up / down (flash and price text)
-//   primaryContainer / errorContainer = 24h change is up / down (a soft tint behind text in
-//                                       the matching colour, lighter than a solid block)
-//   tertiary                          = feed is not connected
-//   surfaceVariant                    = neutral chips: the monogram, a pill with no data
+// How the Material slots are used:
+//   primary / error                   = last tick up / down (flash and price text)
+//   primaryContainer / errorContainer = 24h change up / down (soft tint behind the pill text)
+//   tertiary                          = feed not connected
+//   surfaceVariant                    = monogram circle, and the pill before it has data
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF3CCB8E),
     error = Color(0xFFFF6B7A),
@@ -33,8 +32,7 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF1C222A),
 )
 
-// The tick colours are darker here so that a price is still readable on white while it is
-// tinted.
+// Darker green and red than the dark theme, so a tinted price is still readable on white.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0B7A4B),
     error = Color(0xFFC62B3A),

@@ -9,8 +9,8 @@ import kotlin.math.roundToLong
 enum class PriceDirection { UP, DOWN, UNCHANGED }
 
 /**
- * Everything one row draws, already formatted. A data class of strings, numbers and an enum
- * is stable, so Compose skips a row whose values did not change.
+ * One row, already formatted. It holds only strings, doubles and an enum, so Compose treats
+ * it as stable and skips a row whose values didn't change.
  */
 data class PriceRowUi(
     val symbol: String,
@@ -18,14 +18,14 @@ data class PriceRowUi(
     val name: String,
     val price: Double? = null,
     val priceText: String = "—",
-    /** Direction of the most recent price change. Drives the flash. */
+    /** Which way the last price change went. Used for the flash and the arrow. */
     val direction: PriceDirection = PriceDirection.UNCHANGED,
     /** Change over the last 24 hours in percent, rounded to the two decimals shown. */
     val changePercent: Double? = null,
     val changeText: String = "—",
 )
 
-/** [rows] is never mutated after construction, which is what [Immutable] promises Compose. */
+/** [rows] is never mutated once the state is built, so the [Immutable] promise holds. */
 @Immutable
 data class WatchlistUiState(
     val status: ConnectionStatus = ConnectionStatus.CONNECTING,
@@ -33,8 +33,8 @@ data class WatchlistUiState(
 )
 
 /**
- * Applies a snapshot to the current state. A row that would look the same is returned as the
- * same instance, so it stays equal to what is on screen and is not recomposed.
+ * Applies a snapshot to the current state. A row that would look the same comes back as the
+ * same instance, so Compose skips it.
  */
 internal fun WatchlistUiState.updatedWith(snapshot: MarketSnapshot): WatchlistUiState = copy(
     status = snapshot.status,
@@ -58,11 +58,11 @@ private fun PriceRowUi.updated(newPrice: Double, change: Double?): PriceRowUi = 
     changeText = if (change == null) "—" else formatChange(change),
 )
 
-/** Rounded to what is displayed, so a move too small to show does not count as a change. */
+/** Rounded to the two decimals on screen, so a move too small to see isn't a change. */
 private fun percentChange(open: Double, price: Double): Double =
     ((price - open) / open * 10_000).roundToLong() / 100.0
 
-/** More decimals for cheaper assets, so the smallest price step is always visible. */
+/** Cheaper coins get more decimals, otherwise their price steps wouldn't show. */
 private fun formatPrice(price: Double): String {
     val decimals = when {
         price >= 10 -> 2
@@ -72,6 +72,6 @@ private fun formatPrice(price: Double): String {
     return String.format(Locale.US, "%,.${decimals}f", price)
 }
 
-/** Always signed, with a real minus sign: "+1.69%", "−0.39%". */
+/** Always signed, and the minus is U+2212 so it lines up with the plus: "+1.69%", "−0.39%". */
 private fun formatChange(percent: Double): String =
     String.format(Locale.US, "%+.2f%%", percent).replace('-', '−')

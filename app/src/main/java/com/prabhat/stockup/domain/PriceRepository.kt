@@ -4,9 +4,8 @@ import kotlinx.coroutines.flow.Flow
 
 interface PriceRepository {
     /**
-     * Live prices for [symbols] as a cold stream: collecting opens the feed and cancelling
-     * closes it. Snapshots arrive at a bounded rate, not once per trade, and the stream
-     * reconnects by itself, so it never completes.
+     * Cold flow of live prices for [symbols]. Collecting opens the feed and cancelling closes
+     * it. Snapshots are throttled, and the flow reconnects on its own, so it never completes.
      */
     fun observeMarket(symbols: List<String>): Flow<MarketSnapshot>
 }

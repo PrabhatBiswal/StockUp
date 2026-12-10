@@ -18,11 +18,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Turns a raw trade feed into something a UI can afford to render.
+ * Throttles the trade feed before it reaches the UI.
  *
- * Every trade is folded into a per-symbol price map, but only the latest map is published,
- * at most once per [sampleInterval]. A burst of hundreds of trades therefore costs the UI
- * one update. Dropped connections are retried with exponential backoff.
+ * Each trade updates a per-symbol price map, and the latest map goes out at most once per
+ * [sampleInterval], so a burst of a few hundred trades is one UI update. When the connection
+ * drops it reconnects with exponential backoff.
  */
 class StreamingPriceRepository(
     private val source: TickSource,
@@ -52,7 +52,7 @@ class StreamingPriceRepository(
                     emit(snapshot)
                 }
 
-            // The connection ended. Keep the last prices on screen while we retry.
+            // Connection ended. Keep the last prices on screen while we retry.
             snapshot = snapshot.copy(status = ConnectionStatus.RECONNECTING)
             emit(snapshot)
             delay(backoff(failedAttempts++))

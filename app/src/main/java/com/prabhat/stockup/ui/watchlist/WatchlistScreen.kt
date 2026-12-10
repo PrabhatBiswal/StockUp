@@ -70,8 +70,8 @@ import kotlinx.coroutines.flow.drop
 private const val FLASH_ALPHA = 0.16f
 private const val FLASH_FADE_MILLIS = 600
 
-// Three columns on one line cannot grow without limit: at 2x text there is no room left for
-// the ticker. The table follows the system text size up to this; the title follows it fully.
+// At 2x system text the three columns don't fit on one line any more (the ticker has no room
+// left), so the table stops scaling here. The title still follows the system size fully.
 private const val MAX_TABLE_FONT_SCALE = 1.3f
 
 private val ScreenPadding = 16.dp
@@ -80,7 +80,7 @@ private val RowHeight = 68.dp
 private val PillWidth = 74.dp
 private val PillShape = RoundedCornerShape(6.dp)
 
-// Built once, not on every recomposition.
+// Top-level so they aren't rebuilt on every recomposition.
 private val TitleStyle = TextStyle(
     fontSize = 24.sp,
     lineHeight = 30.sp,
@@ -94,7 +94,7 @@ private val TickerStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Se
 private val QuoteStyle = TextStyle(fontSize = 12.sp)
 private val NameStyle = TextStyle(fontSize = 12.sp)
 
-// Tabular digits keep a number the same width while its digits change.
+// tnum = tabular digits, so a price keeps its width when a digit changes.
 private val PriceStyle = TextStyle(
     fontSize = 16.sp,
     fontWeight = FontWeight.Medium,
@@ -113,12 +113,12 @@ fun WatchlistScreen(viewModel: WatchlistViewModel) {
 }
 
 /**
- * Takes the state as a lambda so that nothing here reads it during composition.
+ * The state comes in as a lambda so that nothing here reads it during composition.
  *
- * Prices change several times a second; the connection status almost never does.
- * [derivedStateOf] lets the header and the stale styling observe the status alone, and the
- * list reads the rows inside LazyColumn's own content block. A price update therefore reaches
- * the changed rows without recomposing this function, the header or the list wrapper.
+ * Prices change several times a second and the connection status hardly ever does. So the
+ * status goes through [derivedStateOf] for the header and the stale styling, and the rows are
+ * only read inside LazyColumn's content block. A price update reaches the rows that changed
+ * without recomposing this function, the header or the list wrapper.
  */
 @Composable
 private fun WatchlistContent(state: () -> WatchlistUiState) {
@@ -214,9 +214,9 @@ private fun ColumnLabels() {
 @Composable
 private fun PriceList(rows: () -> List<PriceRowUi>, stale: Boolean) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        // rows() is read here, inside LazyColumn's content block, which LazyColumn observes
-        // by itself. A new list updates the items without recomposing PriceList.
-        // The key ties each row's flash animation to its symbol, not its position.
+        // rows() is read inside the content block, which LazyColumn observes on its own, so a
+        // new list updates the items without recomposing PriceList. Keyed by symbol so each
+        // row keeps its own flash animation.
         items(items = rows(), key = { it.symbol }) { row ->
             PriceRow(row = row, stale = stale)
         }
@@ -224,11 +224,11 @@ private fun PriceList(rows: () -> List<PriceRowUi>, stale: Boolean) {
 }
 
 /**
- * [stale] greys the price and the 24h pill and hides the arrow while the feed is not live.
+ * While [stale] (feed not live) the price and the 24h pill go grey and the arrow is hidden.
  *
- * A tick recomposes this function and the price text. The pill is redone only when its text
- * changed and the arrow only when the direction flipped. [PairCell] takes two strings that
- * never change, so it is skipped every time.
+ * A tick recomposes this function and the price text. The pill only recomposes when its text
+ * changes and the arrow only when the direction flips. [PairCell] is skipped every time,
+ * because its two strings never change.
  */
 @Composable
 private fun PriceRow(row: PriceRowUi, stale: Boolean) {
@@ -243,10 +243,10 @@ private fun PriceRow(row: PriceRowUi, stale: Boolean) {
     val latestRow by rememberUpdatedState(row)
 
     LaunchedEffect(flash) {
-        // Watches the price alone: the 24h change can move while the price stands still,
-        // and that must not flash.
+        // Watches the price only. The 24h change can move while the price stays put, and
+        // that shouldn't flash.
         snapshotFlow { latestRow.price }
-            .drop(1) // the value a row enters composition with is not a price change
+            .drop(1) // the value a row starts with isn't a price change
             .collectLatest { // a newer price restarts the flash
                 if (latestRow.direction == PriceDirection.UNCHANGED) return@collectLatest
                 flash.snapTo(1f)
@@ -257,10 +257,10 @@ private fun PriceRow(row: PriceRowUi, stale: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = RowHeight) // a minimum, so large system text is not clipped
-            .semantics(mergeDescendants = true) {} // a screen reader reads the row as one item
-            // flash.value is read in the draw phase here and in the price colour below, so
-            // each animation frame only redraws. Nothing is recomposed or measured again.
+            .heightIn(min = RowHeight) // min height, so large system text isn't clipped
+            .semantics(mergeDescendants = true) {} // TalkBack reads the row as one item
+            // flash.value is only read in the draw phase (here and in the price colour below),
+            // so an animation frame is a redraw with no recomposition or layout.
             .drawBehind { drawRect(tickColor, alpha = flash.value * FLASH_ALPHA) }
             .bottomHairline(colors.outlineVariant)
             .padding(horizontal = ScreenPadding, vertical = 8.dp),
@@ -295,7 +295,7 @@ private fun PairCell(ticker: String, name: String, modifier: Modifier = Modifier
             modifier = Modifier
                 .size(36.dp)
                 .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                .clearAndSetSemantics {}, // decoration: the ticker is read out next to it
+                .clearAndSetSemantics {}, // decorative, the ticker next to it is read out
             contentAlignment = Alignment.Center,
         ) {
             Text(text = ticker.take(1), style = MonogramStyle, color = muted)
@@ -330,12 +330,13 @@ private fun PairCell(ticker: String, name: String, modifier: Modifier = Modifier
 }
 
 /**
- * Which way the last tick went, by shape as well as colour. Unlike the flash it stays, so the
- * direction can still be read after the tint has faded.
+ * Triangle showing which way the last tick went. It stays after the flash has faded, and the
+ * shape means the direction doesn't depend on colour alone.
  *
- * A flip turns the triangle over and blends its colour. Both animated values are read in the
- * layer and draw blocks, so the animation redraws this one node and recomposes nothing.
- * The space is kept while there is no direction, so the price does not shift when one appears.
+ * On a flip the triangle turns over and its colour blends across. The animated values are
+ * read in the layer and draw blocks, so the animation only redraws this node. With no
+ * direction yet it is transparent but keeps its size, so the price doesn't jump sideways when
+ * the arrow first appears.
  */
 @Composable
 private fun DirectionArrow(direction: PriceDirection) {
@@ -374,7 +375,7 @@ private fun DirectionArrow(direction: PriceDirection) {
     )
 }
 
-/** The sign in [text] carries the direction as well as the colour. [up] is null before data. */
+/** [up] is null until the first 24h open arrives. The sign in [text] shows direction too. */
 @Composable
 private fun ChangePill(text: String, up: Boolean?, stale: Boolean) {
     val colors = MaterialTheme.colorScheme
@@ -394,7 +395,7 @@ private fun ChangePill(text: String, up: Boolean?, stale: Boolean) {
     }
 }
 
-/** A 1 dp line drawn along the bottom edge, instead of a divider composable per row. */
+/** 1 dp line along the bottom edge. Drawn, so there's no divider composable per row. */
 private fun Modifier.bottomHairline(color: Color): Modifier = drawBehind {
     val thickness = 1.dp.toPx()
     val y = size.height - thickness / 2

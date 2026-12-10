@@ -15,8 +15,8 @@ class WatchlistViewModel(
     watchlist: List<Instrument> = DefaultWatchlist,
 ) : ViewModel() {
 
-    // Kept outside the flow so that when the upstream restarts after the app was in the
-    // background, rows resume from the last known prices instead of resetting to placeholders.
+    // Lives outside the flow. When the upstream restarts after the app comes back from the
+    // background, rows carry on from the last known prices and don't reset to dashes.
     private var latest = WatchlistUiState(
         rows = watchlist.map { PriceRowUi(symbol = it.symbol, ticker = it.ticker, name = it.name) },
     )
@@ -26,7 +26,8 @@ class WatchlistViewModel(
         .map { snapshot -> latest.updatedWith(snapshot).also { latest = it } }
         .stateIn(
             scope = viewModelScope,
-            // Nobody collecting for 5 s (app backgrounded, not just rotated) closes the socket.
+            // 5 s with no collector closes the socket. A rotation is quicker than that,
+            // going to the background isn't.
             started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
             initialValue = latest,
         )

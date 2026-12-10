@@ -17,13 +17,13 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
 
-    // Manual dependency injection. The whole object graph is three constructors, so it is
-    // wired by hand here. It is built once per ViewModel, so it survives rotation.
+    // No DI framework, there are only three constructors to wire. The factory runs once per
+    // ViewModel, so the client and the socket survive rotation.
     private val viewModel: WatchlistViewModel by viewModels {
         viewModelFactory {
             initializer {
                 val client = OkHttpClient.Builder()
-                    // Without pings a silently dead network would never fail the socket.
+                    // Without pings a dead network can leave the socket open forever.
                     .pingInterval(20, TimeUnit.SECONDS)
                     .build()
                 WatchlistViewModel(StreamingPriceRepository(BinanceTickSource(client)))

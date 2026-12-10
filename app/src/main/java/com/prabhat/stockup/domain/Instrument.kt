@@ -1,11 +1,11 @@
 package com.prabhat.stockup.domain
 
-/** A tradable pair on the watchlist. [symbol] is the feed's identifier, e.g. "BTCUSDT". */
+/** A pair on the watchlist. [symbol] is what the feed calls it, e.g. "BTCUSDT". */
 data class Instrument(val symbol: String, val name: String) {
     val ticker: String get() = symbol.removeSuffix("USDT")
 }
 
-/** The watchlist is fixed: adding and removing symbols is out of scope (see README). */
+/** Hardcoded. Editing the watchlist is out of scope, see the README. */
 val DefaultWatchlist = listOf(
     Instrument("BTCUSDT", "Bitcoin"),
     Instrument("ETHUSDT", "Ethereum"),

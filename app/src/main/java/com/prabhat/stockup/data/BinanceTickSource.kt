@@ -16,8 +16,8 @@ import okhttp3.WebSocketListener
 import java.io.IOException
 
 /**
- * Binance public combined stream. Needs no API key. Per symbol it carries aggregated trades
- * (the live price) and the 24 hour mini ticker (about once a second, for the 24h change).
+ * Binance's public combined stream, which needs no API key. For each symbol we subscribe to
+ * aggTrade for the live price and miniTicker for the 24h open (it arrives about once a second).
  */
 class BinanceTickSource(private val client: OkHttpClient) : TickSource {
 
@@ -50,8 +50,8 @@ class BinanceTickSource(private val client: OkHttpClient) : TickSource {
 
         awaitClose { socket.cancel() }
     }
-        // OkHttp's reader thread must never block. If the collector falls behind, drop the
-        // oldest ticks: a stale price is corrected by the next trade for that symbol.
+        // OkHttp's reader thread must not block. If the collector falls behind we drop the
+        // oldest ticks, since the next trade for that symbol fixes the price anyway.
         .buffer(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     private companion object {
@@ -63,7 +63,7 @@ class BinanceTickSource(private val client: OkHttpClient) : TickSource {
 @Serializable
 private class StreamFrame(val data: Payload)
 
-/** Both stream types in one shape: a trade has a price, a mini ticker has an open. */
+/** One class for both stream types. A trade fills [price], a mini ticker fills [open]. */
 @Serializable
 private class Payload(
     @SerialName("e") val type: String,
@@ -74,7 +74,7 @@ private class Payload(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** Returns null for frames it does not understand, so one bad frame cannot kill the stream. */
+/** Null for anything we can't parse, so one bad frame doesn't kill the stream. */
 internal fun parseEvent(text: String): FeedEvent? = try {
     val data = json.decodeFromString<StreamFrame>(text).data
     when (data.type) {
@@ -82,12 +82,12 @@ internal fun parseEvent(text: String): FeedEvent? = try {
         "24hrMiniTicker" -> data.open?.toPrice()?.let { FeedEvent.DayOpen(data.symbol, it) }
         else -> null
     }
-} catch (_: IllegalArgumentException) { // SerializationException and NumberFormatException
+} catch (_: IllegalArgumentException) { // covers SerializationException and NumberFormatException
     null
 }
 
 /**
- * "NaN" and "Infinity" parse as doubles, and a pair with no trades in 24 hours reports an open
- * of zero. None of those can be compared or divided by, so they are dropped here.
+ * toDouble() accepts "NaN" and "Infinity", and a pair with no trades in 24 hours reports an
+ * open of zero. We can't compare or divide by any of those, so they are dropped here.
  */
 private fun String.toPrice(): Double? = toDouble().takeIf { it.isFinite() && it > 0 }

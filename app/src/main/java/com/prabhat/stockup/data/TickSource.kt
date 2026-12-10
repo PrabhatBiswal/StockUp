@@ -11,8 +11,8 @@ sealed interface FeedEvent {
 }
 
 /**
- * A single connection to a live market feed. The flow ends, normally or with an error, when
- * that connection drops. Reconnecting is the caller's job, which keeps this easy to fake.
+ * One connection to a market feed. The flow completes or throws when that connection drops.
+ * Reconnecting is left to the caller, so tests can pass in a fake.
  */
 fun interface TickSource {
     fun connect(symbols: List<String>): Flow<FeedEvent>
