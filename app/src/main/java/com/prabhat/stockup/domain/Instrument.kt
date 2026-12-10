@@ -6,7 +6,7 @@ data class Instrument(val symbol: String, val name: String) {
 }
 
 /** Hardcoded. Editing the watchlist is out of scope, see the README. */
-val DefaultWatchlist = listOf(
+val DEFAULT_WATCHLIST = listOf(
     Instrument("BTCUSDT", "Bitcoin"),
     Instrument("ETHUSDT", "Ethereum"),
     Instrument("SOLUSDT", "Solana"),

@@ -2,7 +2,7 @@ package com.prabhat.stockup.ui.watchlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.prabhat.stockup.domain.DefaultWatchlist
+import com.prabhat.stockup.domain.DEFAULT_WATCHLIST
 import com.prabhat.stockup.domain.Instrument
 import com.prabhat.stockup.domain.PriceRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 
 class WatchlistViewModel(
     repository: PriceRepository,
-    watchlist: List<Instrument> = DefaultWatchlist,
+    watchlist: List<Instrument> = DEFAULT_WATCHLIST,
 ) : ViewModel() {
 
     // Lives outside the flow. When the upstream restarts after the app comes back from the
@@ -22,7 +22,7 @@ class WatchlistViewModel(
     )
 
     val uiState: StateFlow<WatchlistUiState> = repository
-        .observeMarket(watchlist.map { it.symbol })
+        .observePrices(watchlist.map { it.symbol })
         .map { snapshot -> latest.updatedWith(snapshot).also { latest = it } }
         .stateIn(
             scope = viewModelScope,

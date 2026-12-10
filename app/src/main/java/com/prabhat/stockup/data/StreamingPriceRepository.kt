@@ -31,7 +31,7 @@ class StreamingPriceRepository(
 ) : PriceRepository {
 
     @OptIn(FlowPreview::class)
-    override fun observeMarket(symbols: List<String>): Flow<MarketSnapshot> = flow {
+    override fun observePrices(symbols: List<String>): Flow<MarketSnapshot> = flow {
         var snapshot = MarketSnapshot()
         var failedAttempts = 0
 

@@ -41,11 +41,11 @@ internal fun WatchlistUiState.updatedWith(snapshot: MarketSnapshot): WatchlistUi
     rows = rows.map { row ->
         val price = snapshot.prices[row.symbol] ?: return@map row
         val change = snapshot.dayOpens[row.symbol]?.let { open -> percentChange(open, price) }
-        if (price == row.price && change == row.changePercent) row else row.updated(price, change)
+        if (price == row.price && change == row.changePercent) row else row.withPrice(price, change)
     },
 )
 
-private fun PriceRowUi.updated(newPrice: Double, change: Double?): PriceRowUi = copy(
+private fun PriceRowUi.withPrice(newPrice: Double, change: Double?): PriceRowUi = copy(
     price = newPrice,
     priceText = if (newPrice == price) priceText else formatPrice(newPrice),
     direction = when {

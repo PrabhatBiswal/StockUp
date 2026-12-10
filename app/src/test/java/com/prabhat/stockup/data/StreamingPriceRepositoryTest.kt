@@ -103,7 +103,7 @@ class StreamingPriceRepositoryTest {
             dispatcher = StandardTestDispatcher(testScheduler),
         )
         val snapshots = mutableListOf<MarketSnapshot>()
-        backgroundScope.launch { repository.observeMarket(symbols).toList(snapshots) }
+        backgroundScope.launch { repository.observePrices(symbols).toList(snapshots) }
         return snapshots
     }
 }
